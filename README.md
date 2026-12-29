@@ -138,6 +138,10 @@ If your fine-tuning dataset is in the [Open X-Embodiment](https://robotics-trans
 
    Configurations relevant to model architecture and data processing are in [this file](configs/base.yaml). Normally, you do not need to modify these configurations; otherwise, it will cause errors in loading the pre-training checkpoint. Configurations relevant to training are passed through *Command Line Arguments*. Use `python main.py -h ` to see the descriptions. We provide an example of a fine-tuning script in [this file](finetune.sh) (`finetune.sh`). You may need to modify some of the parameters in this file, such as `CUTLASS_PATH` and `WANDB_PROJECT`.
 
+   When fine-tuning [RDT-1B](https://huggingface.co/robotics-diffusion-transformer/rdt-1b/blob/main/config.json), keep `common.img_history_size` at `2` and `common.num_cameras` at `3`. The checkpoint has learned positions for `2 × 3 × 729 = 4374` image tokens with the default SigLIP encoder. Changing the YAML alone does not resize these embeddings.
+
+   If a camera is unavailable, keep its slot and [return empty images](data/hdf5_vla_dataset.py) of shape `(img_history_size, 0, 0, 0)` with a false mask for each timestep. The data loader fills those slots with background images.
+
    Use this to start fine-tuning:
 
    ```bash

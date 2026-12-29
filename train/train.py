@@ -141,6 +141,10 @@ def train(args, logger):
     vision_encoder = SiglipVisionTower(vision_tower=args.pretrained_vision_encoder_name_or_path, args=None)
     image_processor = vision_encoder.image_processor
 
+    img_history_size = config["common"]["img_history_size"]
+    num_cameras = config["common"]["num_cameras"]
+    img_cond_len = img_history_size * num_cameras * vision_encoder.num_patches
+
     # Load from a pretrained checkpoint
     if (
         args.pretrained_model_name_or_path is not None
@@ -148,12 +152,15 @@ def train(args, logger):
     ):
         logger.info("Constructing model from pretrained checkpoint.")
         rdt = RDTRunner.from_pretrained(args.pretrained_model_name_or_path)
+        if img_cond_len != rdt.model.img_cond_len:
+            raise ValueError(
+                f"The pretrained checkpoint expects {rdt.model.img_cond_len} image tokens, "
+                f"but img_history_size={img_history_size}, num_cameras={num_cameras} and "
+                f"{vision_encoder.num_patches} patches per image produce {img_cond_len}. "
+                "Match the checkpoint's image history, camera count and vision encoder."
+            )
     else:
         logger.info("Constructing model from provided config.")
-        # Calculate the image condition length
-        img_cond_len = (config["common"]["img_history_size"] 
-                        * config["common"]["num_cameras"] 
-                        * vision_encoder.num_patches)
         rdt = RDTRunner(
             action_dim=config["common"]["state_dim"],
             pred_horizon=config["common"]["action_chunk_size"],
@@ -166,9 +173,7 @@ def train(args, logger):
             img_pos_embed_config=[
                 # No initial pos embed in the last grid size
                 # since we've already done in ViT
-                ("image", (config["common"]["img_history_size"], 
-                    config["common"]["num_cameras"], 
-                    -vision_encoder.num_patches)),  
+                ("image", (img_history_size, num_cameras, -vision_encoder.num_patches)),
             ],
             lang_pos_embed_config=[
                 # Similarly, no initial pos embed for language
@@ -241,8 +246,8 @@ def train(args, logger):
         config=config["dataset"],
         tokenizer=tokenizer,
         image_processor=image_processor,
-        num_cameras=config["common"]["num_cameras"],
-        img_history_size=config["common"]["img_history_size"],
+        num_cameras=num_cameras,
+        img_history_size=img_history_size,
         dataset_type=args.dataset_type,
         image_aug=args.image_aug,
         cond_mask_prob=args.cond_mask_prob,
@@ -255,8 +260,8 @@ def train(args, logger):
         config=config["dataset"],
         tokenizer=tokenizer,
         image_processor=image_processor,
-        num_cameras=config["common"]["num_cameras"],
-        img_history_size=config["common"]["img_history_size"],
+        num_cameras=num_cameras,
+        img_history_size=img_history_size,
         dataset_type=args.dataset_type,
         image_aug=False,
         cond_mask_prob=0,
